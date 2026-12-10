@@ -158,3 +158,53 @@
 	color: #92400E;
 	line-height: 1.5;
 }
+
+.contextPanel {
+	margin-top: 12px;
+	border: 1px solid var(--border-light);
+	border-radius: var(--radius-md);
+	padding: 8px 12px;
+	background: var(--bg-subtle, #F9FAFB);
+}
+
+.contextSummary {
+	font-family: var(--mono);
+	font-size: 11px;
+	color: var(--text-muted, #6B7280);
+	cursor: pointer;
+	user-select: none;
+	padding: 2px 0;
+}
+
+.contextSummary:hover { color: var(--text); }
+
+.contextBadge {
+	color: var(--blue, #2563EB);
+	font-weight: 600;
+}
+
+.contextTextarea {
+	margin-top: 8px;
+	width: 100%;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	padding: 8px 10px;
+	border: 1px solid var(--border-light);
+	border-radius: var(--radius-sm);
+	background: var(--white, #fff);
+	color: var(--text);
+	resize: vertical;
+	outline: none;
+	box-sizing: border-box;
+}
+
+.contextTextarea:focus { border-color: var(--blue, #2563EB); }
+
+.contextHint {
+	margin-top: 6px;
+	font-family: var(--mono);
+	font-size: 10px;
+	color: var(--text-muted, #9CA3AF);
+	line-height: 1.5;
+}

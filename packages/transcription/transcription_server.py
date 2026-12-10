@@ -1044,9 +1044,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "keep-alive")
             self.end_headers()
 
+            client_alive = {"ok": True}
             def sse(event, data):
-                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
-                self.wfile.flush()
+                if not client_alive["ok"]:
+                    return
+                try:
+                    self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError) as e:
+                    client_alive["ok"] = False
+                    print(f"[heed] client disconnected mid-stream: {e}", flush=True)
 
             try:
                 t_start = time.time()
@@ -1173,7 +1180,7 @@ class Handler(BaseHTTPRequestHandler):
         final_sys_segments = []
         if pyannote_future:
             try:
-                raw_diar = pyannote_future.result(timeout=300)
+                raw_diar = pyannote_future.result(timeout=1800)
                 diar_segs = raw_diar.get("segments", [])
                 speakers_list = raw_diar.get("speakers", [])
                 embeddings = raw_diar.get("embeddings", {})
@@ -1189,6 +1196,7 @@ class Handler(BaseHTTPRequestHandler):
                         })
             except Exception as e:
                 print(f"[heed] stream diarize failed: {e}", flush=True)
+                sse("phase", {"phase": "diarize_failed", "error": str(e)})
 
         if sys_has and not final_sys_segments and sys_raw_segs:
             for s in sys_raw_segs:

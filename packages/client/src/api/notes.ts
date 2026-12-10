@@ -9,17 +9,25 @@ export interface SummaryHandlers {
 /**
  * Streams AI notes generation token by token.
  */
+export interface NotesContext {
+	extraContext?: string;
+	sessionTitle?: string;
+	sessionTags?: string[];
+	speakers?: string[];
+}
+
 export async function generateNotes(
 	transcript: string,
 	language: string,
 	templateId: string | undefined,
 	handlers: SummaryHandlers,
 	force_cpu = false,
+	context: NotesContext = {},
 ): Promise<string> {
 	const res = await fetch(buildUrl("/api/summarize"), {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ transcript, language, templateId, force_cpu }),
+		body: JSON.stringify({ transcript, language, templateId, force_cpu, ...context }),
 	});
 	if (!res.ok || !res.body) {
 		const msg = `Summarize failed: ${res.status}`;

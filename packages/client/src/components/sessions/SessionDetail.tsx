@@ -31,6 +31,7 @@ export function SessionDetail({ session, onBack }: Props) {
 	const [generating, setGenerating] = useState(false);
 	const [streamingNotes, setStreamingNotes] = useState("");
 	const [speakerNames, setSpeakerNames] = useState<Record<string, string>>({});
+	const [extraContext, setExtraContext] = useState<string>("");
 
 	useEffect(() => { loadTemplates(); loadModels(); }, [loadTemplates, loadModels]);
 
@@ -69,6 +70,23 @@ export function SessionDetail({ session, onBack }: Props) {
 		showToast("Copied plain text");
 	};
 
+	const resolveSpeaker = (raw: string) => speakerNames[raw] || raw;
+
+	const buildLabeledTranscript = () => {
+		if (!session.segments || session.segments.length === 0) return session.transcript || "";
+		const lines: string[] = [];
+		let lastSpeaker = "";
+		for (const s of session.segments) {
+			const name = resolveSpeaker(s.speaker);
+			if (name !== lastSpeaker) {
+				lines.push(`\n${name}:`);
+				lastSpeaker = name;
+			}
+			lines.push(s.text);
+		}
+		return lines.join(" ").trim();
+	};
+
 	const handleGenerate = async (forceCpu = false) => {
 		if (!session.transcript || generating) return;
 		setGenerating(true);
@@ -76,8 +94,10 @@ export function SessionDetail({ session, onBack }: Props) {
 		setActiveTab("notes");
 		try {
 			let acc = "";
+			const labeled = buildLabeledTranscript();
+			const speakerLabels = Array.from(new Set((session.speakers || []).map(resolveSpeaker)));
 			await generateNotes(
-				session.transcript,
+				labeled,
 				session.language || "es",
 				templateId,
 				{
@@ -87,6 +107,13 @@ export function SessionDetail({ session, onBack }: Props) {
 						await update(session.id, { aiNotes: full });
 					},
 				},
+				forceCpu,
+				{
+					extraContext: extraContext.trim() || undefined,
+					sessionTitle: session.title || undefined,
+					sessionTags: session.tags,
+					speakers: speakerLabels,
+				},
 			);
 		} catch (e) {
 			showToast(`Error: ${(e as Error).message}`);
@@ -95,8 +122,27 @@ export function SessionDetail({ session, onBack }: Props) {
 		}
 	};
 
-	const handleSpeakerRename = (original: string, newName: string) => {
-		setSpeakerNames((prev) => ({ ...prev, [original]: newName }));
+	const handleSpeakerRename = async (original: string, newName: string) => {
+		if (original === newName) return;
+		const newSegments = (session.segments || []).map((s) =>
+			s.speaker === original ? { ...s, speaker: newName } : s,
+		);
+		const newSpeakers = (session.speakers || []).map((s) => (s === original ? newName : s));
+		const newEmbeddings: Record<string, number[]> = { ...(session.embeddings || {}) };
+		if (newEmbeddings[original]) {
+			newEmbeddings[newName] = newEmbeddings[original];
+			delete newEmbeddings[original];
+		}
+		await update(session.id, {
+			segments: newSegments,
+			speakers: newSpeakers,
+			embeddings: newEmbeddings,
+		});
+		setSpeakerNames((prev) => {
+			const { [original]: _omit, ...rest } = prev;
+			return rest;
+		});
+		showToast(`Renamed to ${newName}`);
 	};
 
 	const handleSpeakerMerge = async (from: string, into: string) => {
@@ -149,11 +195,29 @@ export function SessionDetail({ session, onBack }: Props) {
 			)}
 
 			{activeTab === "notes" && (
-				<NotesView
-					notes={displayNotes}
-					streaming={isStreaming}
-					placeholder='Click "Generate AI notes" below'
-				/>
+				<>
+					<NotesView
+						notes={displayNotes}
+						streaming={isStreaming}
+						placeholder='Click "Generate AI notes" below'
+					/>
+					<details className={styles.contextPanel}>
+						<summary className={styles.contextSummary}>
+							+ Add context for the AI
+							{extraContext.trim() && <span className={styles.contextBadge}> · {extraContext.trim().length} chars</span>}
+						</summary>
+						<textarea
+							className={styles.contextTextarea}
+							placeholder={"e.g. This is a working session between Alex (dev) and Sam (director) about the heed launch. Sam is not technical. The project is a self-hosted Granola alternative."}
+							value={extraContext}
+							onChange={(e) => setExtraContext(e.target.value)}
+							rows={4}
+						/>
+						<div className={styles.contextHint}>
+							Title, tags and speaker names are sent automatically. Use this box for anything extra the LLM should know (who are the people, what is the project, what you want the notes to emphasize).
+						</div>
+					</details>
+				</>
 			)}
 
 			{activeTab === "notes" && !fitsGpu && !generating && (

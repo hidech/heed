@@ -493,7 +493,7 @@ function handleDeleteTemplate(url: URL): Response {
 
 // --- Ollama summarization (SSE) ---
 async function handleSummarize(req: Request): Promise<Response> {
-	const { transcript, language, templateId, force_cpu } = await req.json();
+	const { transcript, language, templateId, force_cpu, extraContext, sessionTitle, sessionTags, speakers } = await req.json();
 	if (!transcript) return Response.json({ error: "No transcript provided" }, { status: 400 });
 
 	// Load template (default to "general" if not specified)
@@ -510,6 +510,23 @@ async function handleSummarize(req: Request): Promise<Response> {
 		systemPrompt = `You are a meeting notes assistant. Generate structured notes with sections: Summary, Key Points, Action Items, Decisions.`;
 	}
 
+	// Inject session metadata + user-provided extra context as a preamble.
+	// This is what fixes "parece que dos personas estan discutiendo" — we now tell
+	// the model exactly who participated, the meeting title, and any user-provided context.
+	const contextLines: string[] = [];
+	if (sessionTitle) contextLines.push(`Meeting title: ${sessionTitle}`);
+	if (Array.isArray(sessionTags) && sessionTags.length) contextLines.push(`Tags: ${sessionTags.join(", ")}`);
+	if (Array.isArray(speakers) && speakers.length) contextLines.push(`Participants (use these exact names when referring to speakers): ${speakers.join(", ")}`);
+	if (extraContext && typeof extraContext === "string" && extraContext.trim()) {
+		contextLines.push(`Additional context from the user:\n${extraContext.trim()}`);
+	}
+	if (contextLines.length) {
+		const reminder = Array.isArray(speakers) && speakers.length
+			? `\n\nFINAL REMINDER:\n- Use ONLY these participant names in your notes: ${speakers.join(", ")}. Never write "one person", "another person", "the owner", "the designer" — always use the actual name.\n- Follow the EXACT section headers (## Contexto del proyecto, ## Decisiones de alcance / producto, ## Puntos abiertos / a resolver, ## Riesgos o dudas tecnicas, ## Action items, ## Proximo hito) in that order. No extra sections, no missing sections.\n- Use "- " for bullets and "- [ ] " for action items. NEVER use "*" as bullet.\n- Put each bullet on its OWN line. Put a BLANK LINE between sections.`
+			: "";
+		systemPrompt = `## SESSION CONTEXT\n${contextLines.join("\n")}\n\nUse this context to ground your notes. Do NOT speculate about who is talking or what the project is — the information above is authoritative.\n\n---\n\n${systemPrompt}${reminder}`;
+	}
+
 	// force_cpu comes from the UI when the user explicitly acknowledged the warning
 	// and chose "Generate on CPU". Otherwise we use the config value.
 	const numGpu = force_cpu ? 0 : (getCurrentNumGpu() ?? undefined);
@@ -518,7 +535,10 @@ async function handleSummarize(req: Request): Promise<Response> {
 	// saturates ALL cores and the desktop becomes unresponsive for 30-60 seconds.
 	const cpuCores = cpus().length || 4;
 	const cpuThreadLimit = Math.max(2, Math.floor(cpuCores / 2));
-	const ollamaOptions: Record<string, number> = {};
+	const ollamaOptions: Record<string, number> = {
+		num_predict: 4096,
+		num_ctx: 8192,
+	};
 	if (numGpu !== undefined) ollamaOptions.num_gpu = numGpu;
 	if (numGpu === 0) ollamaOptions.num_thread = cpuThreadLimit;
 	// Retry logic: if Ollama's runner crashed (OOM, VRAM contention, etc.),

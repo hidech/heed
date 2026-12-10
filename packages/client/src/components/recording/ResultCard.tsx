@@ -96,8 +96,35 @@ export function ResultCard() {
 		}
 	};
 
-	const handleRename = (original: string, newName: string) => {
-		setSpeakerNames((prev) => ({ ...prev, [original]: newName }));
+	const handleRename = async (original: string, newName: string) => {
+		if (original === newName) return;
+		const newSegments = segments.map((s) =>
+			s.speaker === original ? { ...s, speaker: newName } : s,
+		);
+		const newSpeakers = speakers.map((s) => (s === original ? newName : s));
+		const newEmbeddings: Record<string, number[]> = { ...(embeddings || {}) };
+		if (newEmbeddings[original]) {
+			newEmbeddings[newName] = newEmbeddings[original];
+			delete newEmbeddings[original];
+		}
+		useRecordingStore.setState({
+			segments: newSegments,
+			speakers: newSpeakers,
+			embeddings: newEmbeddings,
+		});
+		setSpeakerNames((prev) => {
+			const { [original]: _omit, ...rest } = prev;
+			return rest;
+		});
+		if (currentSessionId) {
+			await sessionsApi.patch(currentSessionId, {
+				segments: newSegments,
+				speakers: newSpeakers,
+				embeddings: newEmbeddings,
+			});
+			reloadSessions();
+		}
+		showToast(`Renamed to ${newName}`);
 	};
 
 	const handleMerge = async (from: string, into: string) => {
