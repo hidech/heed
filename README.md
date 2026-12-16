@@ -96,12 +96,24 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 | System audio capture | ScreenCaptureKit (BlackHole fallback) | PipeWire / PulseAudio monitor | BlackHole | — |
 | Meeting-app detector | No (uses `pactl`) | Yes | No | — |
 
+**Linux, measured** (Ubuntu 26.04, 12-core CPU, 16 GB RAM, December 2026). The GTX 1650 was on the open-source nouveau driver, so these are **CPU-only** numbers (faster-whisper, int8). Test audio: a public-domain LibriVox clip.
+
+| What | Result |
+|---|---|
+| Install (`npx create-heed`, with Python 3.12 and ffmpeg already present) | 31 min, 7.8 GB in `.venv` (pip pulls CUDA wheels even without an NVIDIA driver) |
+| Post-stop, 30 s mono recording (Whisper `base`) | 2.2 s |
+| Post-stop, 120 s stereo recording (mic + system) | 14.2 s |
+| Whole-file transcription, 120 s (`base`) | 7.1 s, about 17x real-time |
+| Live chunk, 3 s of audio | 0.74 s |
+| Model speed on this CPU (beam 5) | `base` 8.5x, `small` 4.1x, `medium` 1.5x real-time |
+
+**Not measured yet:** CUDA (no NVIDIA driver on the test box), live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
+
 **Known Linux gaps** (help welcome):
 
-- **Python version.** heed needs Python 3.10–3.12 for its ML wheels, and the installer stops if it can't find one. Ubuntu 26.04 ships only Python 3.14, so you have to provide a `python3.12` yourself.
-- **Gated diarization model.** `pyannote/speaker-diarization-3.1` is gated on Hugging Face (you must accept its terms). heed loads it in offline mode, so it only works if the model is already in your Hugging Face cache, downloaded once with your own token. Without it, diarization is off. The post-stop pass currently refuses to run without diarization, so stopping a recording fails on a fresh Linux install. This is read from the code and has not been reproduced on hardware.
+- **The installer does not finish on a fresh Ubuntu 26.04.** heed needs Python 3.10–3.12 and Ubuntu 26.04 ships only 3.14. Install a 3.12 yourself first, for example with `uv python install 3.12`, then re-run. ffmpeg comes from `sudo apt install ffmpeg`.
+- **Gated diarization model.** `pyannote/speaker-diarization-3.1` is gated on Hugging Face (accept its terms, download it once with your own token). Without it heed runs transcription-only: you get the full transcript after stop, without speaker labels.
 - **Feature lag.** No live diarization, no echo removal, and no voice clustering in the final pass. These features use the Mac-only FluidAudio sidecar.
-- **Not verified.** The current Linux path has not been verified end-to-end on real hardware.
 
 ---
 
