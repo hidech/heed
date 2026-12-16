@@ -1422,11 +1422,11 @@ let streamStarted = false;
 let liveWarmLatched = false; // once the sidecar reports warm, stop polling (server stays warm)
 // Live speaker label: the periodic offline-rolling diarization (/diar/live) runs the same engine as
 // the post-stop on a rolling window of the sys channel and returns the STABLE, conservatively-named
-// speaker talking NOW. Cached here and refreshed ~every DIAR_LIVE_STEP_S. See eval_diar/DIAR_TUNING.md.
+// speaker talking NOW. Cached here and refreshed ~every DIAR_LIVE_STEP_S.
 let liveSpeakerNow = "Speaker 1";   // display (name or generic) shown for the current sys speaker
 let liveSpeakerLabel = "Speaker 1"; // stable session identity — turns are keyed by this so a speaker
                                     // refining from "Speaker 1" to "Learn" updates in place, not split
-// Voice-RAG MIC filter: is the current mic audio the OWNER (Junior)? When false, the mic feed is gated
+// Voice-RAG MIC filter: is the current mic audio the OWNER? When false, the mic feed is gated
 // so external audio the laptop mic picks up (a TV in the room, another person) never enters HIS
 // transcript — the case the echo layers can't touch (no system reference for external audio).
 let micIsOwner = true;
@@ -1606,7 +1606,7 @@ async function processStreamLive(
 	// Periodic OFFLINE-ROLLING diarization (~every 2s), fire-and-forget: run the SAME engine as the
 	// brilliant post-stop on a rolling window of the sys channel; it returns the stable, correctly-
 	// named speaker talking NOW. Replaces streaming Sortformer (which over-segmented one speaker into
-	// phantom Speaker 2/3) AND the old recognition pass. Proven in eval_diar/ over 3 recordings:
+	// phantom Speaker 2/3) AND the old recognition pass. Proven over 3 real recordings:
 	// 0 phantoms, conservative naming. Bounded cost (window capped) as the recording grows.
 	if (isDual && !recogBusy && fileDurationS - lastRecogAt > DIAR_LIVE_STEP_S) {
 		recogBusy = true; lastRecogAt = fileDurationS;

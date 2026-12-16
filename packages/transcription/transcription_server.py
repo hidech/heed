@@ -1328,8 +1328,8 @@ def update_voice(name, embedding, backend):
 # --- Live rolling diarization session (the "post-stop en vivo" approach) -----------------------
 # Instead of streaming Sortformer (which over-segments one speaker into phantom Speaker 2/3), we run
 # the OFFLINE diarizer (same engine as the brilliant post-stop) on a rolling window every ~2s and
-# reconcile speakers across windows by their 256-dim voiceprint. Proven in eval_diar/ over Junior's 3
-# recordings: 0 phantom speakers, conservative naming (never a wrong name). See eval_diar/DIAR_TUNING.md.
+# reconcile speakers across windows by their 256-dim voiceprint. Proven over 3 real
+# recordings: 0 phantom speakers, conservative naming (never a wrong name).
 def _emb_avg(vecs, weights):
     n = len(vecs[0]); out = [0.0] * n; tw = sum(weights) or 1.0
     for v, w in zip(vecs, weights):
@@ -1342,7 +1342,7 @@ class DiarSession:
     """Per-recording live diarization state. feed() takes one window's offline-diarizer output
     (segments + per-speaker embeddings) and returns the STABLE, conservatively-named speaker talking
     NOW. Reset at record start via diar_live_reset()."""
-    # Tuned via eval_diar sweep over the 4 recent recordings (0 phantoms, 0 flickers, echo-robust).
+    # Tuned via a parameter sweep over 4 real recordings (0 phantoms, 0 flickers, echo-robust).
     MERGE = 0.45         # collapse a single speaker the short window split (diff people ≤0.19 → safe)
     RECON = 0.55         # match a window speaker to an existing session speaker (kept conservative)
     CONSOLIDATE = 0.5    # merge accidental session-speaker splits
@@ -1352,7 +1352,7 @@ class DiarSession:
     NAME_MINDUR = 4.0    # accumulated speech before a name is allowed
     CUR_SLICE = 1.5      # "who talks NOW" = dominant speaker in the last N s of the window
     CONFIRM = 2          # hysteresis: a NEW speaker must dominate this many consecutive windows before
-                         # the shown label switches → kills 1-2 tick flickers (what Junior saw as the
+                         # the shown label switches → kills 1-2 tick flickers (what users saw as the
                          # "man split in 2"). First speaker (from None) shows immediately.
     backend = "wespeaker"
 
@@ -1487,7 +1487,7 @@ _diar_session = DiarSession()
 
 
 class MicFilter(DiarSession):
-    """Keeps ONLY the owner's (Junior's) voice on the mic channel; suppresses foreign audio the laptop
+    """Keeps ONLY the owner's voice on the mic channel; suppresses foreign audio the laptop
     mic picks up acoustically (external TV, another person in the room) — the case the 3 echo layers
     can't touch (no system-channel reference for external audio). Uses the voice RAG: diarize the mic,
     identify the owner cluster (matched to the saved voice, else the dominant cluster since it's HIS
@@ -1608,7 +1608,7 @@ def _sys_silent_frames(sys_path, frame_s=0.25, thr=0.01):
 
 
 def learn_owner_voice(mic_path, sys_path, owner="Junior"):
-    """Refined auto-learn (Junior's plan): learn the OWNER's voiceprint from the MIC channel, using the
+    """Refined auto-learn: learn the OWNER's voiceprint from the MIC channel, using the
     cluster that talks the most while the SYSTEM is SILENT (clean, no echo) — the dominant, recurring
     voice. Consistency-checked against the existing print so the TV (which varies) never overwrites it;
     bootstraps if there's no print yet and one voice clearly dominates the clean speech."""
@@ -1661,7 +1661,7 @@ def learn_owner_voice(mic_path, sys_path, owner="Junior"):
 # --- Voice-embedding clustering backbone (heed's own diarization, per-segment cosine) --------------
 # Thresholds calibrated on the measured cosine landscape of real meetings: max inter-speaker ≈ 0.36,
 # same-person/echo cross-channel ≈ 0.71-0.86. Bias = OVER-DETECT (a HIGHER threshold = MORE clusters,
-# never lose a speaker; the user merges with one click). Tune via eval_diar sweep on real audio.
+# never lose a speaker; the user merges with one click). Tune with a parameter sweep on real audio.
 AGGLO_THRESHOLD = 0.55       # assign a segment to a cluster only if cosine >= this, else new cluster
 PHANTOM_MERGE_COS = 0.62     # 2nd pass: collapse clusters whose centroids are this close (same voice split)
 SEED_MIN_DUR = 1.0           # only segments >= this may SEED a new cluster (short embeddings are noisy)
@@ -1996,7 +1996,7 @@ def finalize_recording(wav_path, language="auto", is_dual=True):
             seg["cid"] = labels[i]
 
         # Name each cluster via saved voiceprints (cross-session recognition); unmatched -> "Speaker N"
-        # in first-appearance order. The owner (e.g. "Junior") is recognized here when their voice is saved.
+        # in first-appearance order. The owner is recognized here when their voice is saved.
         # NOTE: we do NOT try to split two soft in-room voices that share one mic — measured, their
         # per-segment WeSpeaker embeddings interleave (a foreign line can sit 0.87 to the owner's print
         # while the owner's own line sits 0.75), so no threshold separates them at that SNR. heed's
@@ -2663,7 +2663,7 @@ class Handler(BaseHTTPRequestHandler):
                 sse("error", {"message": str(e)})
 
         elif self.path == "/voices/save":
-            # body: { name: "Junior", embedding: [...], backend?: "wespeaker"|"pyannote" }
+            # body: { name: "Alex", embedding: [...], backend?: "wespeaker"|"pyannote" }
             name = body.get("name", "").strip()
             emb = body.get("embedding")
             if not name or not emb:

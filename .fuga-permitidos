@@ -1,0 +1,6 @@
+# Paths the global anti-leak hook (escanear-fuga.sh) may let through.
+# Public-domain LibriVox sample (see assets/bench_sample.SOURCE.txt) and the 2 s warm-up clip cut from it.
+packages/transcription/assets/bench_sample.wav
+packages/transcription/_warmup_voice.wav
+# npm author field (public maintainer contact)
+packages/cli/package.json
