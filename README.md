@@ -120,6 +120,19 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 - What heed picks on this box: `small` on the GPU for live and final. Before this change it ran `base` on the CPU at the same speed (post-stop 2.2 s and 14.2 s, live chunk 0.74 s). The start-up benchmark measures `small` at 15.0–15.1x, right at the 15x bar for live, so live can fall back to `base` on a busy machine.
 - GPU memory while transcribing: 0.5 GB. With 1.5 GB held by another process to stand in for pyannote: 2.1 GB of 4 GB. Real pyannote is not tested yet (gated model).
 
+**Experimental: Cohere Transcribe 2 Nano for the final pass (NVIDIA only, off by default).** Set `HEED_ENGINE=cohere-nano` and install `transformers>=5.27` in heed's venv by hand. Cohere then does the post-stop and file-upload transcript, and live stays on faster-whisper. If Cohere can't run (no CUDA, missing package, a language outside its 14, an error on a file), heed uses faster-whisper instead. Measured on the GTX 1650:
+
+| Final model | WER, MLS Spanish test (120 clips, 20 speakers) | 120 s stereo post-stop | 30 min mono post-stop | Peak GPU memory (whole server) |
+|---|---|---|---|---|
+| faster-whisper `small` | 8.3 % | 13.5 s | 90 s | 0.7 GB |
+| faster-whisper `large-v3` | 4.5 % | not measured | not measured | not measured |
+| Cohere Transcribe 2 Nano | **3.4 %** | 12.5 s | 101 s | 3.1 GB |
+
+- Cohere's word times land a median 40 ms from faster-whisper's on the 120 s clip (90th percentile 130 ms). That is good enough for speaker attribution, but diarization itself was not tested on this box (pyannote is gated).
+- With `language: auto`, faster-whisper detects the language first. Spanish was detected on 118 of 120 clips, for a WER of 3.9 %.
+- 3.1 GB leaves little room on a 4 GB card once pyannote is loaded too, and that case was not tested. On 4 GB, treat the flag as a trial.
+- Long files are processed in 140 s windows (`HEED_COHERE_WINDOW_S`). Without them, a 30 min file ran out of memory on the 4 GB card.
+
 **Not measured yet:** live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
 
 **Mac vs Linux, measured** (same 120 s and 3 s clips, December 2026). Mac: M5 MacBook Air, 16 GB, on battery with the lid closed and other apps open (low-power mode off, no thermal warning), so these may be a little low. Linux: the GTX 1650 box above.

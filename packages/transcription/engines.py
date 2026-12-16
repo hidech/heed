@@ -274,8 +274,12 @@ def tokens_to_segments(tokens, max_gap=0.7, max_dur=12.0):
             words[-1]["text"] += t
             words[-1]["end"] = e
     words = [w for w in words if w["text"]]
+    return words_to_segments(words, max_gap=max_gap, max_dur=max_dur)
 
-    # 2) words -> segments
+
+def words_to_segments(words, max_gap=0.7, max_dur=12.0):
+    """Group timed words [{"start","end","text"}] into sentence-ish segments, breaking on
+    sentence-final punctuation, a pause longer than max_gap, or max_dur seconds."""
     segs = []
     cur = None
     for i, w in enumerate(words):
@@ -485,3 +489,164 @@ def cuda_compute_type(gpu_name, supported=None):
         if ct in supported:
             return ct
     return "float32"
+
+
+# --- Cohere Transcribe 2 Nano: opt-in post-stop engine for NVIDIA GPUs -------------------------
+# HEED_ENGINE=cohere-nano swaps ONLY the final (post-stop / file-upload) model; live keeps
+# faster-whisper. Measured Dec 2026 on a GTX 1650 (fp16, 1 GB weights): MLS Spanish test (120 clips,
+# 20 speakers) WER 3.4 % vs faster-whisper small 8.3 % and large-v3 4.5 %, at ~17x real time.
+# It needs transformers>=5.27 (not in requirements: install it by hand to try it). Anything it
+# can't do (no CUDA, no transformers, a language outside its 14, a runtime error) goes to the
+# faster-whisper model it wraps, so turning the flag on can never make transcription fail.
+COHERE_REPOS = {"cohere-nano": "CohereLabs/cohere-transcribe-2.0-nano"}
+COHERE_LANGUAGES = {"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
+_SR = 16000
+
+
+def cohere_requested():
+    """The Cohere variant named by HEED_ENGINE, or None (the default: flag off)."""
+    val = os.environ.get("HEED_ENGINE", "").strip()
+    return val if val in COHERE_REPOS else None
+
+
+def _read_wav_16k_mono(path):
+    import numpy as np
+    with wave.open(path) as w:
+        sr, ch, width = w.getframerate(), w.getnchannels(), w.getsampwidth()
+        raw = w.readframes(w.getnframes())
+    if width != 2 or sr != _SR:
+        raise ValueError(f"expected 16 kHz 16-bit WAV, got {sr} Hz / {8 * width}-bit")
+    a = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if ch > 1:
+        a = a.reshape(-1, ch).mean(axis=1)
+    return a
+
+
+def split_windows(audio, window_s, search_s=5.0, frame=_SR // 50):
+    """Cut audio into windows of at most window_s seconds, each cut at the quietest 20 ms frame of
+    its last search_s seconds. Returns [(start_sample, end_sample)], contiguous, covering it all."""
+    import numpy as np
+    n, size, search = len(audio), int(window_s * _SR), int(search_s * _SR)
+    out, i = [], 0
+    while n - i > size:
+        lo, hi = i + size - search, i + size
+        seg = audio[lo:hi]
+        k = len(seg) // frame
+        if k:
+            energy = (seg[: k * frame].reshape(k, frame) ** 2).sum(axis=1)
+            cut = lo + int(np.argmin(energy)) * frame
+        else:
+            cut = hi
+        cut = max(i + frame, cut)
+        out.append((i, cut))
+        i = cut
+    if i < n or not out:
+        out.append((i, n))
+    return out
+
+
+def merge_aligned_words(chunks, unaligned=(), offset=0.0):
+    """Cohere's aligner returns timed words plus `unaligned_words` (each with its `index` among
+    all words). Put the untimed ones back in place, timed at their neighbor, so no text is lost."""
+    words = [{"start": float(c["timestamp"][0]) + offset, "end": float(c["timestamp"][1]) + offset,
+              "text": c["text"].strip()} for c in chunks]
+    for u in sorted(unaligned or (), key=lambda u: u.get("index", 1 << 30)):
+        pos = min(int(u.get("index", len(words))), len(words))
+        t = words[pos - 1]["end"] if pos > 0 else (words[0]["start"] if words else offset)
+        words.insert(pos, {"start": t, "end": t, "text": str(u.get("text", "")).strip()})
+    return [w for w in words if w["text"]]
+
+
+class CohereEngine:
+    """Cohere Transcribe 2 (transformers, CUDA fp16) with word timestamps for diarization.
+
+    Long audio is processed in windows (default 140 s = 4 of the model's 35 s chunks): the processor
+    batches every chunk of its input at once, so a 30 min file asked for 3 GB more VRAM and ran out
+    of memory on a 4 GB card. Each window's word times are shifted by its start sample.
+    """
+
+    kind = "cohere"
+
+    def __init__(self, fallback, variant="cohere-nano", device="cuda", window_s=None):
+        import torch
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        self._torch = torch
+        self.fallback = fallback
+        self.model_name = variant
+        self.repo = COHERE_REPOS[variant]
+        self.window_s = float(window_s or os.environ.get("HEED_COHERE_WINDOW_S", 140))
+        self.proc = AutoProcessor.from_pretrained(self.repo)
+        dtype = torch.float16 if device == "cuda" else torch.float32
+        self.model = AutoModelForSpeechSeq2Seq.from_pretrained(self.repo, dtype=dtype).to(device).eval()
+
+    def _language(self, audio, language):
+        if language:
+            return language
+        detect = getattr(getattr(self.fallback, "model", None), "detect_language", None)
+        if detect is None:
+            return None
+        try:
+            return detect(audio=audio[: 30 * _SR])[0]
+        except Exception:
+            return None
+
+    def _window_words(self, audio, lang, offset):
+        torch = self._torch
+        inp = self.proc.apply_transcription_request(audio, language=lang)
+        idx = inp["audio_chunk_index"]
+        inp = inp.to(self.model.device, dtype=self.model.dtype)
+        with torch.inference_mode():
+            out = self.model.generate(**inp, return_alignment_logits=True)
+        texts = self.proc.decode(out.sequences, skip_special_tokens=True)
+        ts = self.proc.align_word_timestamps(texts, out.alignment_logits, inp["attention_mask"],
+                                             language=lang, audio_chunk_index=idx)[0]
+        return merge_aligned_words(ts.get("chunks", []), ts.get("unaligned_words", []), offset)
+
+    def transcribe(self, wav_path, language=None, **opts):
+        try:
+            audio = _read_wav_16k_mono(wav_path)
+            lang = self._language(audio, language)
+        except Exception as e:
+            print(f"[heed] Cohere: cannot read {os.path.basename(wav_path)} ({str(e)[:80]}); using faster-whisper", flush=True)
+            return self.fallback.transcribe(wav_path, language=language, **opts)
+        if lang not in COHERE_LANGUAGES:
+            return self.fallback.transcribe(wav_path, language=language, **opts)
+        if len(audio) < _SR // 4 or float(abs(audio).max(initial=0.0)) < 1e-4:
+            return iter([]), _Info(lang)  # silence / empty channel
+        try:
+            words = []
+            for a, b in split_windows(audio, self.window_s):
+                words += self._window_words(audio[a:b], lang, a / _SR)
+        except Exception as e:
+            print(f"[heed] Cohere failed ({str(e)[:100]}); using faster-whisper for this file", flush=True)
+            try:
+                self._torch.cuda.empty_cache()
+            except Exception:
+                pass
+            return self.fallback.transcribe(wav_path, language=language, **opts)
+        try:
+            self._torch.cuda.empty_cache()  # hand cached VRAM back so live faster-whisper keeps room
+        except Exception:
+            pass
+        segs = [_Seg(s["start"], s["end"], s["text"]) for s in words_to_segments(words)]
+        return iter(segs), _Info(lang)
+
+
+def maybe_wrap_cohere(engine, device_cfg, warmup_path=None):
+    """With HEED_ENGINE=cohere-nano on a CUDA machine, return a CohereEngine that falls back to
+    `engine`; otherwise (flag off, no CUDA, missing deps, load error) return `engine` unchanged."""
+    variant = cohere_requested()
+    if not variant:
+        return engine
+    if (device_cfg or {}).get("whisper") != "cuda":
+        print(f"[heed] HEED_ENGINE={variant} needs an NVIDIA GPU; keeping faster-whisper", flush=True)
+        return engine
+    try:
+        eng = CohereEngine(engine, variant)
+        if warmup_path:
+            list(eng.transcribe(warmup_path, language="en")[0])
+        print(f"[heed] Final model: {variant} (Cohere, CUDA fp16); live stays faster-whisper", flush=True)
+        return eng
+    except Exception as e:
+        print(f"[heed] HEED_ENGINE={variant} unavailable ({str(e)[:100]}); keeping faster-whisper", flush=True)
+        return engine

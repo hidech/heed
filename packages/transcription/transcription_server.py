@@ -934,6 +934,9 @@ def load_models():
             whisper_model_live = whisper_model
             whisper_model_live_name = whisper_model_name
             print(f"[heed] Whisper live = final (same {whisper_model_live_name} instance, saves RAM)", flush=True)
+        # Opt-in (HEED_ENGINE=cohere-nano): Cohere replaces ONLY the final model, wrapping
+        # faster-whisper as its fallback. Done after the live pick so live never gets Cohere.
+        whisper_model = engines.maybe_wrap_cohere(whisper_model, devices, _warmup_path)
     else:
         models_ready["whisper"] = True  # parakeet handles transcription; whisper lazy-loads if needed
         print(f"[heed] Whisper NOT loaded at boot (engine=parakeet) — lazy on file-upload only, frees ~1-3GB RAM", flush=True)
