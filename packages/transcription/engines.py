@@ -95,6 +95,13 @@ class CTranslate2Engine:
     kind = "ctranslate2"
 
     def __init__(self, model_name, device="cpu", compute_type="int8"):
+        if device == "cuda":
+            # CTranslate2 finds cuBLAS/cuDNN only if something loaded them first; the pip CUDA
+            # wheels are loaded by importing torch. Without this, CUDA needs LD_LIBRARY_PATH.
+            try:
+                import torch  # noqa: F401
+            except Exception:
+                pass
         from faster_whisper import WhisperModel
         self.model_name = model_name
         self.device = device

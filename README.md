@@ -101,8 +101,9 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 | What | Result |
 |---|---|
 | Install (`npx create-heed`, with Python 3.12 and ffmpeg already present) | 31 min, 7.8 GB in `.venv` (includes the CUDA wheels) |
-| Post-stop, 30 s mono recording (`base`, CPU) | 2.2 s |
-| Post-stop, 120 s stereo recording (mic + system, CPU) | 14.2 s |
+| Post-stop, 30 s mono recording | 2.0 s (`small` on the GPU) |
+| Post-stop, 120 s stereo recording (mic + system) | 13.3 s |
+| Live chunk, 3 s, through the server | 0.64 s |
 
 **Whisper speed on that box.** Each cell: how many times faster than real time on the 120 s file · time to transcribe one 3 s live chunk (heed sends one every ~2 s, so live needs under 2 s).
 
@@ -115,8 +116,9 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 - All runs agree with the CPU transcript within about 3 % of words. The GPU does not trade accuracy for speed.
 - GPU memory is the peak for the whole card, including the desktop (~50 MB). Every model fits in 4 GB.
-- On GPUs without tensor cores (GTX 16xx, MX 4xx/5xx) heed uses `int8_float16`; other NVIDIA cards keep `float16`. Force one with `HEED_CUDA_COMPUTE_TYPE`.
-- What heed picks on this box: `small` for both live and final, on the GPU (18x real time, 0.56 s per live chunk). Before this change it ran `base` on the CPU (17x, 0.67 s).
+- On GPUs without tensor cores heed uses `int8_float16`: GTX 16xx (measured on a 1650) and MX 4xx/5xx (same chip family, not measured). Other NVIDIA cards keep `float16`. Force one with `HEED_CUDA_COMPUTE_TYPE`.
+- What heed picks on this box: `small` on the GPU for live and final. Before this change it ran `base` on the CPU at the same speed (post-stop 2.2 s and 14.2 s, live chunk 0.74 s). The start-up benchmark measures `small` at 15.0–15.1x, right at the 15x bar for live, so live can fall back to `base` on a busy machine.
+- GPU memory while transcribing: 0.5 GB. With 1.5 GB held by another process to stand in for pyannote: 2.1 GB of 4 GB. Real pyannote is not tested yet (gated model).
 
 **Not measured yet:** live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
 
