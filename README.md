@@ -179,6 +179,14 @@ bun run desktop   # open the floating panel
 
 ---
 
+## Community
+
+- **[heed-macos](https://github.com/augustocbx/heed-macos)** by Augusto César Batista Xavier ([@augustocbx](https://github.com/augustocbx)): a macOS adaptation of heed with menu bar controls, automatic recording when a Slack call starts, audio playback synced to the transcript, and Brazilian Portuguese transcription.
+
+Built something on top of heed? Open a PR to add it here.
+
+---
+
 ## Contributing
 
 Issues and PRs are welcome, especially from **Linux users**. The [known gaps](#platform-support) above are the best place to start.
