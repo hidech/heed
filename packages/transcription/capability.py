@@ -23,7 +23,8 @@ from dataclasses import dataclass, asdict, field
 import engines
 
 CACHE_PATH = os.path.join(os.path.expanduser("~"), ".heed-app", "capabilities.json")
-CACHE_VERSION = 3  # v3: torchless Apple Silicon detection (invalidates caches from the torch-gated path)
+CACHE_VERSION = 4  # v3: torchless Apple Silicon detection (invalidates caches from the torch-gated path)
+# v4: CUDA picks int8_float16 on GPUs without tensor cores (old cached RTF was float16)
 
 # The benchmark transcribes with this reference model; other tiers are extrapolated from it.
 BENCH_MODEL = "small"
@@ -45,6 +46,10 @@ TIER_COST = {"tiny": 0.16, "base": 0.30, "small": 1.0, "medium": 2.8}
 # CTranslate2 ships fp16/int8 (heavier, ~6x). Engine-aware so the estimate is right on BOTH
 # Apple Silicon and Linux/CUDA. (Measured 4-bit on M5: 3329ms / 914ms ≈ 3.6.)
 LARGE_COST = {"mlx": 3.6, "ctranslate2": 6.0}
+# On an NVIDIA GPU the small tiers carry fixed per-window overhead, so they do NOT scale with
+# params like on the M5. Measured on a GTX 1650 with int8_float16 (Dec 2026, 120 s clip, beam 5):
+# tiny 58x, base 44x, small 18.4x, medium 7.2x, large-v3 4.7x real-time.
+TIER_COST_CUDA = {"tiny": 0.32, "base": 0.42, "small": 1.0, "medium": 2.56, "large-v3": 3.9}
 
 
 @dataclass
@@ -76,6 +81,9 @@ class Capabilities:
         # speed doesn't scale with tier — the measured RTF applies to every tier as-is.
         if self.engine == "parakeet":
             return self.rtf
+        # Only where measured (no-tensor-core cards on int8_float16); other GPUs keep the old table.
+        if self.accelerator == "cuda" and engines.cuda_compute_type(self.gpu_name) == "int8_float16":
+            return self.rtf * (TIER_COST_CUDA.get(self.bench_model, 1.0) / TIER_COST_CUDA.get(model_name, 1.0))
         ref = LARGE_COST.get(self.engine, 6.0) if self.bench_model == "large-v3" else TIER_COST.get(self.bench_model, 1.0)
         tgt = LARGE_COST.get(self.engine, 6.0) if model_name == "large-v3" else TIER_COST.get(model_name, 1.0)
         return self.rtf * (ref / tgt)
@@ -137,6 +145,15 @@ def _fingerprint(static: dict) -> str:
 # ---- measured benchmark -------------------------------------------------------------
 
 def _duration_s(path: str) -> float:
+    # WAV first, with the stdlib: a box without ffprobe used to read 0 s here, which made the
+    # benchmark "fail" and the policy fall back to `base` on any hardware.
+    try:
+        import wave
+        with wave.open(path) as w:
+            if w.getframerate():
+                return w.getnframes() / float(w.getframerate())
+    except Exception:
+        pass
     try:
         out = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
@@ -208,7 +225,9 @@ def probe(use_cache: bool = True, log=print) -> Capabilities:
 
     if use_cache:
         cached = _load_cache()
-        if cached and cached.get("fingerprint") == fp and cached.get("cache_version") == CACHE_VERSION:
+        # A failed benchmark (measured=False) is never trusted: re-measure on the next start.
+        if (cached and cached.get("fingerprint") == fp and cached.get("cache_version") == CACHE_VERSION
+                and cached.get("measured")):
             log(f"[heed] Capabilities (cached): {cached['accelerator']} {cached['engine']} "
                 f"rtf({cached['bench_model']})={cached['rtf']}x")
             cached.pop("estimated_rtf", None)
@@ -222,7 +241,8 @@ def probe(use_cache: bool = True, log=print) -> Capabilities:
     )
     log(f"[heed] Measured: {BENCH_MODEL} runs at {rtf}x real-time ({ms}ms) "
         f"{'✓' if ok else '(benchmark failed — using conservative defaults)'}")
-    _save_cache(caps)
+    if ok:
+        _save_cache(caps)
     return caps
 
 
