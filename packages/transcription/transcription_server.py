@@ -1167,12 +1167,28 @@ def _ensure_whisper_live():
     return whisper_model_live
 
 
+def _timed_segments(model, wav_path, lang):
+    """(segments, info) with REAL timestamps on every engine.
+
+    Parakeet's one-shot transcribe() returns the whole file as ONE segment with no timestamps.
+    In the file-upload paths that broke the SRT and speaker overlap, and a long channel (~8+ min
+    of speech) was dropped entirely by is_degenerate_repetition (one huge segment has a low
+    unique-word ratio). transcribe_ts gives token timings, grouped like the /finalize path.
+    """
+    if hasattr(model, "transcribe_ts"):
+        import engines
+        segs = [engines._Seg(s["start"], s["end"], s["text"])
+                for s in engines.parakeet_timed_segments(model, wav_path, lang)]
+        return iter(segs), engines._Info(lang or "auto")
+    return model.transcribe(wav_path, language=lang, **WHISPER_OPTS)
+
+
 def transcribe(wav_path, language="auto", srt_output=None):
     lang = None if language == "auto" else language
     _ensure_whisper()
     # Lock: whisper model is not thread-safe — serialize access.
     with whisper_lock:
-        segments_gen, info = whisper_model.transcribe(wav_path, language=lang, **WHISPER_OPTS)
+        segments_gen, info = _timed_segments(whisper_model, wav_path, lang)
         # MUST consume the generator inside the lock (it holds model state)
         segments_list = list(segments_gen)
 
@@ -1959,8 +1975,7 @@ def finalize_recording(wav_path, language="auto", is_dual=True):
         return diarize(path)
 
     def segs_for(path):
-        tok = asr.transcribe_ts(path, language)
-        return engines.tokens_to_segments(tok.get("tokens", []))
+        return engines.parakeet_timed_segments(asr, path, language)
 
     tmp = []
     try:
@@ -2715,7 +2730,7 @@ class Handler(BaseHTTPRequestHandler):
         mic_segments_raw = []
         mic_info = None
         if mic_has:
-            segments_gen, mic_info = whisper_model.transcribe(mic_path, language=lang, **WHISPER_OPTS)
+            segments_gen, mic_info = _timed_segments(whisper_model, mic_path, lang)
             for idx, seg in enumerate(segments_gen, 1):
                 text = seg.text.strip()
                 if not text or is_degenerate_repetition(text):
@@ -2738,7 +2753,7 @@ class Handler(BaseHTTPRequestHandler):
         sys_raw_segs = []
         sys_info = None
         if sys_has:
-            segments_gen, sys_info = whisper_model.transcribe(sys_path, language=lang, **WHISPER_OPTS)
+            segments_gen, sys_info = _timed_segments(whisper_model, sys_path, lang)
             for idx, seg in enumerate(segments_gen, 1):
                 text = seg.text.strip()
                 if not text or is_degenerate_repetition(text):

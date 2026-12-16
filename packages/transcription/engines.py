@@ -295,6 +295,52 @@ def tokens_to_segments(tokens, max_gap=0.7, max_dur=12.0):
     return segs
 
 
+def _norm_words(text):
+    """[(original_word, normalized)] for words with at least one letter/digit."""
+    import re as _re
+    out = []
+    for w in (text or "").split():
+        n = _re.sub(r"[^\w']", "", w.lower()).strip("'")
+        if n:
+            out.append((w, n))
+    return out
+
+
+def parakeet_timed_segments(asr, wav_path, language=None):
+    """Post-stop segments with real timestamps from Parakeet, guarding a lost opening.
+
+    Measured on FluidAudio 0.15.3 (v3 multilingual AsrManager, used for token timings): on some
+    files the first ~10-20 s come back EMPTY (a 30 s LibriVox clip lost its first 38 of 102 words;
+    a 14 s cut of it returned nothing), while the English one-shot model reads them fine. The same
+    words decode fine later in a file, so it is a start-of-file decoder issue, not the audio.
+    Guard: also run the fast one-shot transcribe (~0.8 s per 120 s on an M5) and, if the timed
+    pass starts later in the text, prepend the missing words as one segment ending where the
+    timed tokens begin. Returns [{"start","end","text"}].
+    """
+    tok = asr.transcribe_ts(wav_path, language)
+    segs = tokens_to_segments(tok.get("tokens", []))
+    try:
+        one = list(asr.transcribe(wav_path, language=language)[0])
+        full_text = one[0].text if one else ""
+    except Exception:
+        return segs
+    full = _norm_words(full_text)
+    ts_n = [n for _, n in _norm_words(" ".join(s["text"] for s in segs))]
+    if not full or len(ts_n) >= 0.97 * len(full):
+        return segs
+    if not segs:
+        dur = _wav_duration(wav_path)
+        return [{"start": 0.0, "end": round(dur, 2), "text": full_text.strip()}]
+    head = ts_n[:4]
+    full_n = [n for _, n in full]
+    for i in range(1, len(full_n) - len(head) + 1):
+        if full_n[i:i + len(head)] == head:
+            missing = " ".join(w for w, _ in full[:i]).strip()
+            segs = [{"start": 0.0, "end": round(segs[0]["start"], 2), "text": missing}] + segs
+            break
+    return segs
+
+
 def get_parakeet():
     """Lazy ASR sidecar (transcription/streaming, on the ANE). Diarization goes to get_parakeet_diar()
     so the two run on separate processes + compute units and never block each other."""
