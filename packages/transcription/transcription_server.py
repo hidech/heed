@@ -1495,7 +1495,8 @@ class MicFilter(DiarSession):
     kept (never drops the owner); with a weak owner voiceprint it only suppresses a clearly-matched
     owner's counterpart. Auto-learns the owner's voiceprint from the consistent cluster (never the TV,
     which is far from the print)."""
-    OWNER = "Junior"
+    # Name the owner's voiceprint is saved under. Override with HEED_OWNER_NAME.
+    OWNER = os.environ.get("HEED_OWNER_NAME", "Hidetochi")
     OWNER_MATCH = 0.45     # cosine to the saved owner voice to call a cluster "the owner" (for learn)
     OWNER_KEEP = 0.30      # keep the mic if the CURRENT voice is at least this close to the owner print.
                            # Owner splits (quiet/noisy mic) stay >0.3; a foreign voice (TV) is <0.15 →
@@ -1607,11 +1608,12 @@ def _sys_silent_frames(sys_path, frame_s=0.25, thr=0.01):
         return [], frame_s
 
 
-def learn_owner_voice(mic_path, sys_path, owner="Junior"):
+def learn_owner_voice(mic_path, sys_path, owner=None):
     """Refined auto-learn: learn the OWNER's voiceprint from the MIC channel, using the
     cluster that talks the most while the SYSTEM is SILENT (clean, no echo) — the dominant, recurring
     voice. Consistency-checked against the existing print so the TV (which varies) never overwrites it;
     bootstraps if there's no print yet and one voice clearly dominates the clean speech."""
+    owner = owner or MicFilter.OWNER
     import engines
     try:
         md = engines.get_parakeet_diar().diarize(mic_path)
