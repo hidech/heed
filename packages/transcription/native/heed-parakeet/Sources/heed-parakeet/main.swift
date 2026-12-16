@@ -40,7 +40,9 @@ if loadASR {
     let en = UnifiedAsrManager()
     try await en.loadModels()
     asrEN = en
-    let ml = AsrManager(config: ASRConfig(melChunkContext: false, dualDecodeArbitration: true))
+    // dualDecodeArbitration OFF (16-12): on 21 public-domain Spanish LibriVox clips plus the English
+    // bench clip it gave word-for-word identical text and cost 2.9x the time (12.6 s vs 4.3 s).
+    let ml = AsrManager(config: ASRConfig(melChunkContext: false, dualDecodeArbitration: false))
     try await ml.loadModels(asrModels)
     asrML = ml
 }
