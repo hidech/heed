@@ -1,6 +1,6 @@
 # create-heed
 
-One command to install [**heed**](https://github.com/isjunrod/heed) — local-first meeting transcription with real speaker diarization. Built and tested on macOS with Apple Silicon. Linux is experimental.
+One command to install [**heed**](https://github.com/hidech/heed) — local-first meeting transcription with real speaker diarization. Built and tested on macOS with Apple Silicon. Linux is experimental.
 
 ```bash
 npx create-heed
@@ -25,7 +25,7 @@ Every other meeting tool ships your conversations to someone else's servers. hee
 ## The engine
 
 - **macOS (Apple Silicon)** — **Parakeet** ASR + **FluidAudio** diarization run on the **Apple Neural Engine** via CoreML. No CUDA, no gated tokens. This is the supported, tested path.
-- **Linux (experimental)**: faster-whisper + pyannote on CUDA or CPU. It needs Python 3.10–3.12, and diarization needs a gated Hugging Face model. See [platform support](https://github.com/isjunrod/heed#platform-support).
+- **Linux (experimental)**: faster-whisper + pyannote on CUDA or CPU. It needs Python 3.10–3.12, and diarization needs a gated Hugging Face model. See [platform support](https://github.com/hidech/heed#platform-support).
 - **Windows**: not supported.
 
 ## Install
@@ -55,4 +55,4 @@ npx create-heed fallback   # install the fallback engine if the fast one isn't a
 
 Local. Open. Yours. · MIT · Inspired by [trx](https://github.com/crafter-station/trx) from [CrafterStation](https://www.crafterstation.com/)
 
-[GitHub](https://github.com/isjunrod/heed) · [Report an issue](https://github.com/isjunrod/heed/issues)
+[GitHub](https://github.com/hidech/heed) · [Report an issue](https://github.com/hidech/heed/issues)

@@ -193,7 +193,7 @@ async function main() {
 	if (!IS_APPLE_SILICON) {
 		warn("heed is built and tested on Apple Silicon. On this machine it runs the experimental engine:");
 		warn("no live speaker labels, and diarization needs the gated pyannote model already in your Hugging Face cache.");
-		warn("Known gaps: https://github.com/isjunrod/heed#platform-support");
+		warn("Known gaps: https://github.com/hidech/heed#platform-support");
 	}
 	if (IS_APPLE_SILICON) {
 		ok(`Engine: ${C.bold}Parakeet on the Apple Neural Engine${C.reset} — fastest, 100% local`);
@@ -313,7 +313,7 @@ async function main() {
 		syncRepoToMain(targetDir);
 	} else {
 		info("Cloning from GitHub...");
-		run(`git clone https://github.com/isjunrod/heed.git "${targetDir}"`, "Downloaded");
+		run(`git clone https://github.com/hidech/heed.git "${targetDir}"`, "Downloaded");
 	}
 	info("Installing JavaScript dependencies...");
 	run(`cd "${targetDir}" && bun install`, "Dependencies installed");

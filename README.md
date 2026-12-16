@@ -68,7 +68,7 @@ npx create-heed fallback   # install the MLX-Whisper engine if the sidecar can't
 <summary><strong>Manual install (from source)</strong></summary>
 
 ```bash
-git clone https://github.com/isjunrod/heed.git
+git clone https://github.com/hidech/heed.git
 cd heed
 bun install
 bun run dev          # server + client + transcription service
@@ -190,7 +190,7 @@ Built something on top of heed? Open a PR to add it here.
 ## Contributing
 
 Issues and PRs are welcome, especially from **Linux users**. The [known gaps](#platform-support) above are the best place to start.
-Run `bun run dev`, then `npx create-heed doctor` to check your setup. When you [open an issue](https://github.com/isjunrod/heed/issues), please include the doctor output.
+Run `bun run dev`, then `npx create-heed doctor` to check your setup. When you [open an issue](https://github.com/hidech/heed/issues), please include the doctor output.
 
 If heed is useful to you, **a star helps other people find it.**
 
