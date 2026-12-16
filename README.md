@@ -129,12 +129,14 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 | Whole-file transcription, 120 s | **147x** real time (0.8 s) | 18x (6.6 s) |
 | Live updates | Streaming: 16 ms per 0.7 s update (95th percentile 28 ms) | One 3 s chunk every ~2 s: 0.64 s each |
 | One 3 s chunk, one-shot | 0.05 s | 0.53 s |
-| File upload, 30 s mono | 0.8 s | 2.0 s |
-| File upload, 120 s stereo (mic + system) | 4.5 s | 13.3 s |
-| Post-stop of a recording, 30 s mono (diarization + echo removal) | 0.9 s | not measured |
-| Post-stop of a recording, 120 s stereo (diarization + echo removal) | 6.0 s | not measured (needs the gated pyannote model) |
+| File upload, 30 s mono | 0.75 s | 2.0 s |
+| File upload, 120 s stereo (mic + system) | 3.1 s | 13.3 s |
+| Post-stop of a recording, 30 s mono (with diarization) | 0.8 s | not measured |
+| Post-stop of a recording, 120 s stereo (diarization + echo removal) | 4.6 s | not measured (needs the gated pyannote model) |
 
-Other engines on the same Mac (whole file · one 3 s chunk): MLX-Whisper `base` 112x · 0.08 s, `small` 48x · 0.17 s, `medium` 18x · 0.36 s, `large-v3` 4-bit 15x · 0.68 s; faster-whisper CPU `base` 22x · 0.38 s, `small` 8.4x · 1.18 s. MLX ignores beam size. Every engine on both machines agrees with the same reference transcript within about 3 % of words.
+Other engines on the same Mac (whole file · one 3 s chunk): MLX-Whisper `base` 112x · 0.08 s, `small` 48x · 0.17 s, `medium` 18x · 0.36 s, `large-v3` 4-bit 15x · 0.68 s; faster-whisper CPU `base` 22x · 0.38 s, `small` 8.4x · 1.18 s. MLX ignores beam size. Every engine's one-shot transcript, on both machines, agrees with the same reference within about 3 % of words. The test stereo file has the same audio on both channels, so it does not exercise a real mic + call mix.
+
+One known accuracy gap on the Mac post-stop: Parakeet's timed pass (FluidAudio 0.15.3) can return nothing for the first 10–20 s of a file. heed recovers those words from the one-shot pass, but only in English. On the looped 120 s test clip it also drops about 10 words where the loop jumps back to the start; we have not seen that on unedited audio yet.
 
 **Known Linux gaps** (help welcome):
 
