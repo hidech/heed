@@ -313,32 +313,70 @@ def parakeet_timed_segments(asr, wav_path, language=None):
     files the first ~10-20 s come back EMPTY (a 30 s LibriVox clip lost its first 38 of 102 words;
     a 14 s cut of it returned nothing), while the English one-shot model reads them fine. The same
     words decode fine later in a file, so it is a start-of-file decoder issue, not the audio.
-    Guard: also run the fast one-shot transcribe (~0.8 s per 120 s on an M5) and, if the timed
-    pass starts later in the text, prepend the missing words as one segment ending where the
-    timed tokens begin. Returns [{"start","end","text"}].
+    Guard, triggered by the local symptom (first timed word starts late): run the fast one-shot
+    transcribe (~0.8 s per 120 s on an M5); if the timed pass's first words appear further into the
+    one-shot text, prepend the words before them as one segment that ends where the timed tokens
+    begin. The recovered span is capped by what can be spoken in that gap, so a mismatch never
+    pulls in text from later in the file. Non-English one-shot uses the same multilingual manager,
+    so this only recovers English. Returns [{"start","end","text"}].
     """
     tok = asr.transcribe_ts(wav_path, language)
     segs = tokens_to_segments(tok.get("tokens", []))
+    first_start = segs[0]["start"] if segs else None
+    if segs and first_start < LATE_START_S:
+        return segs  # opening is there: nothing to guard
+    dur = _wav_duration(wav_path)
+    if not segs and dur > SHORT_FILE_S:
+        return segs  # a long file with no words is silence (e.g. an echo-cleaned mic), not a lost opening
+    # One-shot only the opening (up to a few seconds past the first timed word): cheap on long files.
+    head_s = dur if not segs else min(dur, first_start + 4.0)
+    head_path = _wav_head(wav_path, head_s) if 0 < head_s < dur else wav_path
     try:
-        one = list(asr.transcribe(wav_path, language=language)[0])
+        one = list(asr.transcribe(head_path, language=language)[0])
         full_text = one[0].text if one else ""
     except Exception:
         return segs
+    finally:
+        if head_path != wav_path:
+            try:
+                os.remove(head_path)
+            except OSError:
+                pass
     full = _norm_words(full_text)
-    ts_n = [n for _, n in _norm_words(" ".join(s["text"] for s in segs))]
-    if not full or len(ts_n) >= 0.97 * len(full):
+    if not full:
         return segs
     if not segs:
-        dur = _wav_duration(wav_path)
         return [{"start": 0.0, "end": round(dur, 2), "text": full_text.strip()}]
+    ts_n = [n for _, n in _norm_words(" ".join(x["text"] for x in segs))]
     head = ts_n[:4]
     full_n = [n for _, n in full]
-    for i in range(1, len(full_n) - len(head) + 1):
+    max_missing = int((first_start + 1.0) * MAX_WORDS_PER_S)
+    for i in range(0, min(len(full_n) - len(head), max_missing) + 1):
         if full_n[i:i + len(head)] == head:
-            missing = " ".join(w for w, _ in full[:i]).strip()
-            segs = [{"start": 0.0, "end": round(segs[0]["start"], 2), "text": missing}] + segs
+            if i > 0:
+                missing = " ".join(w for w, _ in full[:i]).strip()
+                segs = [{"start": 0.0, "end": round(first_start, 2), "text": missing}] + segs
             break
     return segs
+
+
+def _wav_head(wav_path, seconds):
+    """Write the first `seconds` of a WAV to a temp file and return its path."""
+    import tempfile
+    with wave.open(wav_path) as w:
+        params = w.getparams()
+        frames = w.readframes(int(seconds * w.getframerate()))
+    fd, out = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)
+    with wave.open(out, "wb") as o:
+        o.setparams(params)
+        o.writeframes(frames)
+    return out
+
+
+SHORT_FILE_S = 20.0     # an empty timed pass on a file this short may be a lost opening
+LATE_START_S = 1.5      # first timed word later than this = possibly lost opening
+MAX_WORDS_PER_S = 4.0   # fast speech is ~3 words/s; caps how much text a gap can hold
 
 
 def get_parakeet():
