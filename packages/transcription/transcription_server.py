@@ -2619,7 +2619,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/process-stream":
             # Streaming version: emits SSE events as whisper produces segments.
             # Frontend sees text from second 1 instead of waiting for the full pipeline.
-            if not models_ready["whisper"] or not models_ready["pyannote"]:
+            # Whisper is required; pyannote is optional (gated model). Without it the stream still
+            # returns the transcript, just without speaker labels (diarize() reports the error).
+            if not models_ready["whisper"]:
                 self._json({"error": "models not ready"}, 503)
                 return
 
