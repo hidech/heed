@@ -539,6 +539,10 @@ def get_hardware_info():
     return info
 
 
+# Free VRAM needed to put whisper on the GPU next to pyannote (see get_device_config).
+WHISPER_GPU_MIN_FREE_MB = 3000
+
+
 def get_device_config():
     """Auto-detect hardware and decide where each model runs.
 
@@ -546,8 +550,9 @@ def get_device_config():
     GPU consumers may be hogging memory. We need >=1.5GB free to safely run pyannote
     inference (model + temp tensors during clustering).
 
-    - >=6GB free: both on GPU
-    - 1.5-6GB free: pyannote on GPU (it benefits more), whisper on CPU
+    - >=3GB free: both on GPU (pyannote ~1.5GB + whisper small+base ~0.5-1.2GB, measured
+      peak on a GTX 1650 with int8_float16; a 4GB card used to leave whisper on the CPU)
+    - 1.5-3GB free: pyannote on GPU (it benefits more), whisper on CPU
     - <1.5GB free: both on CPU
     - No CUDA: both on CPU
     """
@@ -606,7 +611,7 @@ def get_device_config():
     gpu_name = torch.cuda.get_device_name(0)
     print(f"[heed] GPU: {gpu_name} ({total_mb}MB total, {free_mb}MB free)", flush=True)
 
-    if free_mb >= 6000:
+    if free_mb >= WHISPER_GPU_MIN_FREE_MB:
         print("[heed] Strategy: both models on GPU", flush=True)
         return {
             "whisper": "cuda",
@@ -620,7 +625,7 @@ def get_device_config():
         }
     elif free_mb >= 1500:
         # Pyannote benefits MORE from GPU than whisper (25s→5s vs 9s→5s)
-        print(f"[heed] Strategy: pyannote on GPU, whisper on CPU ({free_mb}MB free)", flush=True)
+        print(f"[heed] Strategy: pyannote on GPU, whisper on CPU ({free_mb}MB free, need >={WHISPER_GPU_MIN_FREE_MB}MB for both)", flush=True)
         return {
             "whisper": "cpu",
             "pyannote": "cuda",

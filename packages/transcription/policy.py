@@ -152,7 +152,7 @@ if __name__ == "__main__":
         make("Linux + RTX 2080 (8GB, yours)", accelerator="cuda", gpu_name="RTX 2080",
              total_vram_mb=8000, engine="ctranslate2", rtf=35.0),
         make("Linux + GTX 1650 (4GB)", accelerator="cuda", gpu_name="GTX 1650",
-             total_vram_mb=4000, engine="ctranslate2", rtf=12.0),
+             total_vram_mb=4000, engine="ctranslate2", rtf=18.4),  # measured: small, int8_float16
     ]
     print(f"{'profile':28} {'final':10} {'live':8} reason")
     for name, caps in profiles:

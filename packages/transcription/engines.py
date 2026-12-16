@@ -2,7 +2,8 @@
 
   Apple Silicon  → Parakeet TDT v3    (FluidAudio, Apple Neural Engine — the fastest, the default)
                    MLX-Whisper is only a FALLBACK when the Parakeet sidecar isn't built.
-  NVIDIA (CUDA)  → faster-whisper      (CTranslate2 on CUDA, float16)
+  NVIDIA (CUDA)  → faster-whisper      (CTranslate2 on CUDA: float16, or int8_float16 on GPUs
+                                        without tensor cores — see cuda_compute_type)
   CPU-only       → faster-whisper      (CTranslate2 on CPU, int8)
 
 Every adapter exposes the SAME interface as faster-whisper:
@@ -13,6 +14,7 @@ rest of heed (live + final + dual-channel) unchanged — pure low-coupling swap.
 Linux/Windows note: mlx is only importable on Apple Silicon, so the MLX path is
 never selected elsewhere — the CUDA/CPU path (current behavior) is untouched.
 """
+import re
 import sys
 import platform
 import os
@@ -344,5 +346,48 @@ def make_engine(model_name, device_cfg):
     if kind == "mlx":
         return MLXEngine(model_name)
     device = device_cfg.get("whisper", "cpu")
-    compute_type = "float16" if device == "cuda" else "int8"
+    if device == "cuda":
+        compute_type = cuda_compute_type(device_cfg.get("gpu_name"))
+        print(f"[heed] CUDA compute type: {compute_type} ({device_cfg.get('gpu_name') or 'unknown GPU'})", flush=True)
+    else:
+        compute_type = "int8"
     return CTranslate2Engine(model_name, device=device, compute_type=compute_type)
+
+
+# NVIDIA GPUs without tensor cores, where CTranslate2's float16 path is slow. Measured on a
+# GTX 1650 (Dec 2026, 120 s clip, beam 5): float16 base 19x / small 7x / medium 2.6x real-time,
+# int8_float16 base 44x / small 18x / medium 7x, same transcript (within ~3 % of words), less VRAM.
+# GTX 16xx and MX 4xx/5xx are Turing chips with the tensor cores removed; pre-Volta cards
+# (compute capability < 7.0) have none either and CTranslate2 does not offer float16 there.
+_NO_TENSOR_CORE_GPU = re.compile(r"\bGTX\s*16\d\d|\bMX\s*[45]\d\d", re.IGNORECASE)
+
+
+def _cuda_supported_types():
+    try:
+        import ctranslate2
+        return set(ctranslate2.get_supported_compute_types("cuda"))
+    except Exception:
+        return None  # unknown: let CTranslate2 fall back on its own
+
+
+def cuda_compute_type(gpu_name, supported=None):
+    """Pick the CTranslate2 compute type for this NVIDIA GPU.
+
+    Override with HEED_CUDA_COMPUTE_TYPE (e.g. float16, int8_float16, int8, float32).
+    Tensor-core GPUs keep float16; GPUs without them get int8_float16 (2-4x faster there).
+    """
+    forced = os.environ.get("HEED_CUDA_COMPUTE_TYPE", "").strip()
+    if forced:
+        return forced
+    if supported is None:
+        supported = _cuda_supported_types()
+    slow_fp16 = bool(_NO_TENSOR_CORE_GPU.search(str(gpu_name or "")))
+    if supported is not None and "float16" not in supported:
+        slow_fp16 = True  # pre-Volta: no usable float16 at all
+    prefs = ["int8_float16", "int8", "float32"] if slow_fp16 else ["float16", "int8_float16", "float32"]
+    if supported is None:
+        return prefs[0]
+    for ct in prefs:
+        if ct in supported:
+            return ct
+    return "float32"

@@ -106,7 +106,7 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 **Whisper speed on that box.** Each cell: how many times faster than real time on the 120 s file · time to transcribe one 3 s live chunk (heed sends one every ~2 s, so live needs under 2 s).
 
-| Model | CPU int8 | GTX 1650 `float16` (heed default today) | GTX 1650 `int8_float16` | GPU memory, `int8_float16` |
+| Model | CPU int8 | GTX 1650 `float16` | GTX 1650 `int8_float16` (what heed uses) | GPU memory, `int8_float16` |
 |---|---|---|---|---|
 | `base` | 17x · 0.64 s | 19x · 0.43 s | **44x · 0.22 s** | 0.3 GB |
 | `small` | 5.5x · 1.86 s | 7x · 1.50 s | **18x · 0.53 s** | 0.5 GB |
@@ -115,6 +115,8 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 - All runs agree with the CPU transcript within about 3 % of words. The GPU does not trade accuracy for speed.
 - GPU memory is the peak for the whole card, including the desktop (~50 MB). Every model fits in 4 GB.
+- On GPUs without tensor cores (GTX 16xx, MX 4xx/5xx) heed uses `int8_float16`; other NVIDIA cards keep `float16`. Force one with `HEED_CUDA_COMPUTE_TYPE`.
+- What heed picks on this box: `small` for both live and final, on the GPU (18x real time, 0.56 s per live chunk). Before this change it ran `base` on the CPU (17x, 0.67 s).
 
 **Not measured yet:** live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
 
@@ -122,7 +124,6 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 - **The installer does not finish on a fresh Ubuntu 26.04.** heed needs Python 3.10–3.12 and Ubuntu 26.04 ships only 3.14. Install a 3.12 yourself first, for example with `uv python install 3.12`, then re-run. ffmpeg comes from `sudo apt install ffmpeg`.
 - **Gated diarization model.** `pyannote/speaker-diarization-3.1` is gated on Hugging Face (accept its terms, download it once with your own token). Without it heed runs transcription-only: you get the full transcript after stop, without speaker labels.
-- **Slow default on GTX 16-series cards.** heed loads Whisper as `float16` on CUDA. On a GTX 1650 that is barely faster than the CPU; `int8_float16` is 2–4x faster with the same text, but heed does not pick it automatically yet.
 - **Feature lag.** No live diarization, no echo removal, and no voice clustering in the final pass. These features use the Mac-only FluidAudio sidecar.
 
 ---
