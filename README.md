@@ -50,7 +50,7 @@ npx create-heed
 
 The installer checks your machine first and installs only what's missing:
 
-1. **Bun**, **ffmpeg**, and **Python 3.10–3.12** (installed with Homebrew if needed).
+1. **Bun** (official installer), and **ffmpeg** and **Python 3.10–3.12** (through Homebrew if missing).
 2. **The Neural Engine sidecar.** A small Swift binary (Parakeet + FluidAudio) built locally. This needs the Xcode Command Line Tools (`xcode-select --install`). Without them, heed falls back to MLX-Whisper on the GPU.
 3. **System-audio permission.** macOS asks once for Screen Recording permission so heed can capture call audio through ScreenCaptureKit. If you say no, heed records your mic only.
 4. **Ollama (optional).** It powers AI notes. heed recommends a model that fits your RAM; you choose which one.
@@ -88,7 +88,7 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 |---|---|---|---|---|
 | Status | **Supported, tested** | **Experimental** | Untested | Not supported |
 | Speech recognition | Parakeet TDT v3 on the Neural Engine (MLX-Whisper fallback) | faster-whisper (CUDA fp16, or CPU int8) | faster-whisper (CPU) | — |
-| Live transcript | Streaming, about every 2 s | Chunked, about every 3 s | Chunked | — |
+| Live transcript | Streaming, updates under 1 s | 3 s chunks, every ~2 s | 3 s chunks | — |
 | Live speaker labels | Yes | No (mic is "Me", call audio unlabeled until stop) | No | — |
 | Post-stop diarization | FluidAudio + per-segment voice clustering, no token | pyannote 3.1 (gated model, see below) | pyannote 3.1 | — |
 | Mic echo removal (no headphones) | Yes | No | No | — |
@@ -98,10 +98,10 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 **Known Linux gaps** (help welcome):
 
-- **Python version.** heed needs Python 3.10–3.12 for its ML wheels, and the installer stops if it can't find one. Ubuntu 26.04 ships only Python 3.14, so you have to provide a 3.12 yourself (for example with `uv python install 3.12`).
-- **Gated diarization model.** `pyannote/speaker-diarization-3.1` requires a Hugging Face account and token, and heed has no token step yet. On a fresh install diarization stays off, and the post-stop pass currently depends on it.
+- **Python version.** heed needs Python 3.10–3.12 for its ML wheels, and the installer stops if it can't find one. Ubuntu 26.04 ships only Python 3.14, so you have to provide a `python3.12` yourself.
+- **Gated diarization model.** `pyannote/speaker-diarization-3.1` is gated on Hugging Face (you must accept its terms). heed loads it in offline mode, so it only works if the model is already in your Hugging Face cache, downloaded once with your own token. Without it, diarization is off. The post-stop pass currently refuses to run without diarization, so stopping a recording fails on a fresh Linux install. This is read from the code and has not been reproduced on hardware.
 - **Feature lag.** No live diarization, no echo removal, and no voice clustering in the final pass. These features use the Mac-only FluidAudio sidecar.
-- **No recent test.** The Linux path has not been tested end-to-end on real hardware since the Apple Silicon engine landed (July 2026).
+- **Not verified.** The current Linux path has not been verified end-to-end on real hardware.
 
 ---
 
@@ -114,7 +114,7 @@ System ────┘  (ScreenCaptureKit)
                      │
         ┌────────────┴─────────────┐
         │ LIVE, while you talk     │  Parakeet streaming ASR on the Neural Engine
-        │ → text + speaker labels  │  + streaming diarization
+        │ → text + speaker labels  │  + rolling-window diarization
         └────────────┬─────────────┘
                      │   you press stop
         ┌────────────┴─────────────┐
@@ -135,7 +135,7 @@ On first run, heed benchmarks your hardware and picks models that fit it. A runt
 ## Features
 
 - **Live + final transcript**, with real timestamps after stop.
-- **Speaker diarization by voice**, plus **voice memory** across meetings. Renaming to an existing name merges the two speakers.
+- **Speaker diarization by voice**, plus **voice memory** across meetings. Merge two speakers in one click when the diarizer splits a voice.
 - **AI notes with templates**: summary, 1-on-1, standup, interview, brainstorm, customer call, or your own. They run locally through Ollama.
 - **Smart titles** generated from the transcript, in the language that was spoken.
 - **Floating panel**: an always-on-top window (Chrome `--app`) to record without leaving your call.
@@ -182,7 +182,7 @@ bun run desktop   # open the floating panel
 ## Contributing
 
 Issues and PRs are welcome, especially from **Linux users**. The [known gaps](#platform-support) above are the best place to start.
-Run `bun run dev`, then `npx create-heed doctor` to check your setup. Please include its output in any bug report.
+Run `bun run dev`, then `npx create-heed doctor` to check your setup. When you [open an issue](https://github.com/isjunrod/heed/issues), please include the doctor output.
 
 If heed is useful to you, **a star helps other people find it.**
 

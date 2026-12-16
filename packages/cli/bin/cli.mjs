@@ -192,7 +192,7 @@ async function main() {
 	info(`  ${cpus()[0]?.model || "unknown CPU"}`);
 	if (!IS_APPLE_SILICON) {
 		warn("heed is built and tested on Apple Silicon. On this machine it runs the experimental engine:");
-		warn("no live speaker labels, and diarization needs the gated pyannote model (Hugging Face token).");
+		warn("no live speaker labels, and diarization needs the gated pyannote model already in your Hugging Face cache.");
 		warn("Known gaps: https://github.com/isjunrod/heed#platform-support");
 	}
 	if (IS_APPLE_SILICON) {
