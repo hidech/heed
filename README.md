@@ -87,7 +87,7 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 | | **macOS, Apple Silicon** | **Linux** | macOS, Intel | Windows |
 |---|---|---|---|---|
 | Status | **Supported, tested** | **Experimental** | Untested | Not supported |
-| Speech recognition | Parakeet TDT v3 on the Neural Engine (MLX-Whisper fallback) | faster-whisper (CUDA fp16, or CPU int8) | faster-whisper (CPU) | — |
+| Speech recognition | Parakeet TDT v3 on the Neural Engine (MLX-Whisper fallback) | faster-whisper (NVIDIA CUDA, or CPU int8) | faster-whisper (CPU) | — |
 | Live transcript | Streaming, updates under 1 s | 3 s chunks, every ~2 s | 3 s chunks | — |
 | Live speaker labels | Yes | No (mic is "Me", call audio unlabeled until stop) | No | — |
 | Post-stop diarization | FluidAudio + per-segment voice clustering, no token | pyannote 3.1 (gated model, see below) | pyannote 3.1 | — |
@@ -96,23 +96,33 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 | System audio capture | ScreenCaptureKit (BlackHole fallback) | PipeWire / PulseAudio monitor | BlackHole | — |
 | Meeting-app detector | No (uses `pactl`) | Yes | No | — |
 
-**Linux, measured** (Ubuntu 26.04, 12-core CPU, 16 GB RAM, December 2026). The GTX 1650 was on the open-source nouveau driver, so these are **CPU-only** numbers (faster-whisper, int8). Test audio: a public-domain LibriVox clip.
+**Linux, measured** (Ubuntu 26.04, 12-core CPU, 16 GB RAM, GTX 1650 4 GB on NVIDIA driver 620, December 2026). Test audio: a 30 s public-domain LibriVox clip, looped to 120 s. Same decode settings heed uses (beam 5).
 
 | What | Result |
 |---|---|
-| Install (`npx create-heed`, with Python 3.12 and ffmpeg already present) | 31 min, 7.8 GB in `.venv` (pip pulls CUDA wheels even without an NVIDIA driver) |
-| Post-stop, 30 s mono recording (Whisper `base`) | 2.2 s |
-| Post-stop, 120 s stereo recording (mic + system) | 14.2 s |
-| Whole-file transcription, 120 s (`base`) | 7.1 s, about 17x real-time |
-| Live chunk, 3 s of audio | 0.74 s |
-| Model speed on this CPU (beam 5) | `base` 8.5x, `small` 4.1x, `medium` 1.5x real-time |
+| Install (`npx create-heed`, with Python 3.12 and ffmpeg already present) | 31 min, 7.8 GB in `.venv` (includes the CUDA wheels) |
+| Post-stop, 30 s mono recording (`base`, CPU) | 2.2 s |
+| Post-stop, 120 s stereo recording (mic + system, CPU) | 14.2 s |
 
-**Not measured yet:** CUDA (no NVIDIA driver on the test box), live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
+**Whisper speed on that box.** Each cell: how many times faster than real time on the 120 s file · time to transcribe one 3 s live chunk (heed sends one every ~2 s, so live needs under 2 s).
+
+| Model | CPU int8 | GTX 1650 `float16` (heed default today) | GTX 1650 `int8_float16` | GPU memory, `int8_float16` |
+|---|---|---|---|---|
+| `base` | 17x · 0.64 s | 19x · 0.43 s | **44x · 0.22 s** | 0.3 GB |
+| `small` | 5.5x · 1.86 s | 7x · 1.50 s | **18x · 0.53 s** | 0.5 GB |
+| `medium` | 2.1x · 4.9 s | 2.6x · 4.3 s | **7x · 1.24 s** | 1.2 GB |
+| `large-v3-turbo` | not measured | 3x · 6.5 s | **11x · 1.68 s** | 1.1 GB |
+
+- All runs agree with the CPU transcript within about 3 % of words. The GPU does not trade accuracy for speed.
+- GPU memory is the peak for the whole card, including the desktop (~50 MB). Every model fits in 4 GB.
+
+**Not measured yet:** live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
 
 **Known Linux gaps** (help welcome):
 
 - **The installer does not finish on a fresh Ubuntu 26.04.** heed needs Python 3.10–3.12 and Ubuntu 26.04 ships only 3.14. Install a 3.12 yourself first, for example with `uv python install 3.12`, then re-run. ffmpeg comes from `sudo apt install ffmpeg`.
 - **Gated diarization model.** `pyannote/speaker-diarization-3.1` is gated on Hugging Face (accept its terms, download it once with your own token). Without it heed runs transcription-only: you get the full transcript after stop, without speaker labels.
+- **Slow default on GTX 16-series cards.** heed loads Whisper as `float16` on CUDA. On a GTX 1650 that is barely faster than the CPU; `int8_float16` is 2–4x faster with the same text, but heed does not pick it automatically yet.
 - **Feature lag.** No live diarization, no echo removal, and no voice clustering in the final pass. These features use the Mac-only FluidAudio sidecar.
 
 ---
