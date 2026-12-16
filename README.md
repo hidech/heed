@@ -122,6 +122,20 @@ On Apple Silicon, build the sidecar with `cd packages/transcription/native/heed-
 
 **Not measured yet:** live capture from a real mic and call (no PulseAudio/PipeWire-Pulse on the test box), and diarization (needs the gated pyannote model and a Hugging Face token).
 
+**Mac vs Linux, measured** (same 120 s and 3 s clips, December 2026). Mac: M5 MacBook Air, 16 GB, on battery with the lid closed and other apps open (low-power mode off, no thermal warning), so these may be a little low. Linux: the GTX 1650 box above.
+
+| What | Mac M5 Air (Parakeet on the Neural Engine) | Linux GTX 1650 (`small`, `int8_float16`) |
+|---|---|---|
+| Whole-file transcription, 120 s | **147x** real time (0.8 s) | 18x (6.6 s) |
+| Live updates | Streaming: 16 ms per 0.7 s update (95th percentile 28 ms) | One 3 s chunk every ~2 s: 0.64 s each |
+| One 3 s chunk, one-shot | 0.05 s | 0.53 s |
+| File upload, 30 s mono | 0.8 s | 2.0 s |
+| File upload, 120 s stereo (mic + system) | 4.5 s | 13.3 s |
+| Post-stop of a recording, 30 s mono (diarization + echo removal) | 0.9 s | not measured |
+| Post-stop of a recording, 120 s stereo (diarization + echo removal) | 6.0 s | not measured (needs the gated pyannote model) |
+
+Other engines on the same Mac (whole file · one 3 s chunk): MLX-Whisper `base` 112x · 0.08 s, `small` 48x · 0.17 s, `medium` 18x · 0.36 s, `large-v3` 4-bit 15x · 0.68 s; faster-whisper CPU `base` 22x · 0.38 s, `small` 8.4x · 1.18 s. MLX ignores beam size. Every engine on both machines agrees with the same reference transcript within about 3 % of words.
+
 **Known Linux gaps** (help welcome):
 
 - **The installer does not finish on a fresh Ubuntu 26.04.** heed needs Python 3.10–3.12 and Ubuntu 26.04 ships only 3.14. Install a 3.12 yourself first, for example with `uv python install 3.12`, then re-run. ffmpeg comes from `sudo apt install ffmpeg`.
