@@ -1,6 +1,6 @@
 # create-heed
 
-One command to install [**heed**](https://github.com/isjunrod/heed) — local-first meeting transcription with real speaker diarization. Built for Apple Silicon, running on Linux too.
+One command to install [**heed**](https://github.com/isjunrod/heed) — local-first meeting transcription with real speaker diarization. Built and tested on macOS with Apple Silicon. Linux is experimental.
 
 ```bash
 npx create-heed
@@ -16,7 +16,7 @@ Every other meeting tool ships your conversations to someone else's servers. hee
 
 - **100% local & private** — transcription, diarization, and AI notes all run on-device. Nothing is uploaded.
 - **Real-time _and_ post-stop** — live captions as people talk, plus a precise re-pass with real timestamps when you stop.
-- **Real speaker diarization** — tells people apart by how they *sound*, not by login name — even on a single mic.
+- **Real speaker diarization**: tells people apart by how they *sound*, not by login name.
 - **Voice memory** — name a speaker once; heed recognizes their voice in every future meeting.
 - **Overlap detection** — catches two people talking at once instead of blending them into one line.
 - **Floating panel** — an always-on-top window over Zoom, Meet, Teams, or Discord.
@@ -24,9 +24,9 @@ Every other meeting tool ships your conversations to someone else's servers. hee
 
 ## The engine
 
-- **macOS (Apple Silicon)** — **Parakeet** ASR + **FluidAudio** diarization run on the **Apple Neural Engine** via CoreML. No CUDA, no gated tokens, ~50× real-time. This is heed's fastest, most accurate path.
-- **Linux** — faster-whisper + pyannote on CUDA (or CPU). Supported and actively evolving.
-- **Windows** — coming.
+- **macOS (Apple Silicon)** — **Parakeet** ASR + **FluidAudio** diarization run on the **Apple Neural Engine** via CoreML. No CUDA, no gated tokens. This is the supported, tested path.
+- **Linux (experimental)**: faster-whisper + pyannote on CUDA or CPU. It needs Python 3.10–3.12, and diarization needs a gated Hugging Face model. See [platform support](https://github.com/isjunrod/heed#platform-support).
+- **Windows**: not supported.
 
 ## Install
 

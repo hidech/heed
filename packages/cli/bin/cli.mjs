@@ -182,8 +182,7 @@ async function main() {
 	log("");
 
 	if (!IS_MAC && !IS_LINUX) {
-		err("heed currently supports Linux and macOS only.");
-		err("Windows support is coming soon.");
+		err("heed runs on macOS (Apple Silicon). Linux is experimental. Windows is not supported.");
 		process.exit(1);
 	}
 
@@ -191,6 +190,11 @@ async function main() {
 	const ramGB = Math.round(totalmem() / 1024 / 1024 / 1024);
 	info(`Detected: ${C.bold}${IS_MAC ? "macOS" : "Linux"}${C.reset} · ${cpus().length} cores · ${ramGB}GB RAM`);
 	info(`  ${cpus()[0]?.model || "unknown CPU"}`);
+	if (!IS_APPLE_SILICON) {
+		warn("heed is built and tested on Apple Silicon. On this machine it runs the experimental engine:");
+		warn("no live speaker labels, and diarization needs the gated pyannote model (Hugging Face token).");
+		warn("Known gaps: https://github.com/isjunrod/heed#platform-support");
+	}
 	if (IS_APPLE_SILICON) {
 		ok(`Engine: ${C.bold}Parakeet on the Apple Neural Engine${C.reset} — fastest, 100% local`);
 	}
