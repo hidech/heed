@@ -49,6 +49,10 @@ print(result.tokenTimings?.first?.startTime) // 11.92
 - All four combinations of `melChunkContext` and `dualDecodeArbitration` give the same loss
   (64 words on the 30 s clip; `melChunkContext: true` loses slightly more: 54).
 - `language: nil` (auto) behaves the same as `.english`.
+- How common, English: 14 of 60 LibriVox clips (12 books, 12 readers, 48 x 30 s and 12 x 120 s,
+  cut at different points) lose their opening. Criteria: first token 3 s or more in, and 8 or more
+  words fewer than `UnifiedAsrManager`. 10 of the 12 readers are affected. Median loss: 32 words;
+  median first token: 12 s. 30 s clips: 12 of 48; 120 s clips: 2 of 12.
 - Not reproduced in Spanish: 21 clips (30 s and 120 s, three LibriVox chapters, two readers)
   all start at the first spoken word.
 - Seen once more in a synthetic file: the 30 s clip looped 4 times lost about 10 words at each
@@ -57,7 +61,8 @@ print(result.tokenTimings?.first?.startTime) // 11.92
 ## Workaround we use
 
 When the first timed token starts late (> 1.5 s), we run `UnifiedAsrManager` on the opening and
-prepend the words that the timed pass is missing. This only works for English.
+prepend the words that the timed pass is missing. It restores 10 of the 14 English failures
+above (two more come within 8 words). This only works for English.
 
 ## Questions
 

@@ -348,15 +348,18 @@ def parakeet_timed_segments(asr, wav_path, language=None):
     if not segs:
         return [{"start": 0.0, "end": round(dur, 2), "text": full_text.strip()}]
     ts_n = [n for _, n in _norm_words(" ".join(x["text"] for x in segs))]
-    head = ts_n[:4]
     full_n = [n for _, n in full]
     max_missing = int((first_start + 1.0) * MAX_WORDS_PER_S)
-    for i in range(0, min(len(full_n) - len(head), max_missing) + 1):
-        if full_n[i:i + len(head)] == head:
-            if i > 0:
-                missing = " ".join(w for w, _ in full[:i]).strip()
-                segs = [{"start": 0.0, "end": round(first_start, 2), "text": missing}] + segs
-            break
+    # Anchor on the first 4 timed words; if the timed pass opened with a few misheard words,
+    # slide the anchor up to 8 words in (measured: 1 of 14 lost openings started that way).
+    for k in range(0, min(9, max(1, len(ts_n) - 3))):
+        head = ts_n[k:k + 4]
+        for i in range(0, min(len(full_n) - len(head), max_missing + k) + 1):
+            if full_n[i:i + len(head)] == head:
+                if i > k:
+                    missing = " ".join(w for w, _ in full[:i - k]).strip()
+                    segs = [{"start": 0.0, "end": round(first_start, 2), "text": missing}] + segs
+                return segs
     return segs
 
 
